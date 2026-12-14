@@ -236,7 +236,7 @@ footer.note{text-align:center;color:#8791a5;font-size:12px;padding:6px 0 10px}
       <label>دين قديم (عليه من قبل)</label>
       <input type="text" id="oldDebt" inputmode="decimal" placeholder="0" autocomplete="off">
     </div>
-    <div class="hint">الدين القديم بيتضاف على إجمالي الفاتورة، وبيتحسب في المتبقي.</div>
+    <div class="hint">الدين القديم بيتضاف على إجمالي الفاتورة، وبيتحسب في المتبقي. بيتكتب لوحده من آخر فاتورة للعميل، وتقدر تغيّره أو تمسحه.</div>
     <div class="hint">تقدر تكتب أكتر من مبلغ وتضيفهم واحد واحد، أو تكتب 1500+1000 مرة واحدة.</div>
   </div>
 
@@ -1245,6 +1245,7 @@ function reopenBill(id){
   document.getElementById("customer").value = S.customer;
   S.paid = (h.paid || []).slice();
   S.oldDebt = num(h.debt);
+  debtAuto = false;
   var odEl = document.getElementById("oldDebt");
   if(odEl) odEl.value = (S.oldDebt > 0 ? String(S.oldDebt) : "");
   renderPaid();
@@ -1345,7 +1346,7 @@ function renderBillCustChips(){
     b.addEventListener("click", function(){
       document.getElementById("customer").value = c.name;
       S.customer = c.name; S.customerId = c.id;
-      saveSoon();
+      saveSoon(); onCustomerChanged();
     });
     box.appendChild(b);
   });
@@ -1844,6 +1845,33 @@ function deleteCustSoft(id){
   toast("العميل اتنقل لسلة المحذوفات");
 }
 
+/* ---------- carried-forward balance (دين قديم) ---------- */
+var debtAuto = false;
+function carriedRemain(name, id){
+  var rec = null;
+  S.history.forEach(function(h){
+    if(rec) return;
+    if((id && h.customerId && h.customerId === id) ||
+       String(h.customer || "").trim() === String(name || "").trim()) rec = h;
+  });
+  if(!rec) return null;
+  return recRemain(rec);
+}
+function setDebtValue(v, auto){
+  S.oldDebt = num(v);
+  var el = document.getElementById("oldDebt");
+  if(el) el.value = (num(v) > 0 ? String(num(v)) : "");
+  debtAuto = !!auto;
+  saveSoon();
+}
+function onCustomerChanged(){
+  if(debtAuto) setDebtValue(0, false);
+  var el = document.getElementById("customer");
+  var name = String((el && el.value) || S.customer || "").trim();
+  var v = carriedRemain(name, S.customerId);
+  if(v !== null && v > 0) setDebtValue(v, true);
+}
+
 /* ---------- init ---------- */
 (function init(){
   var saved = storeLoad();
@@ -1862,7 +1890,7 @@ function deleteCustSoft(id){
   }
   if(!S.saved.length) S.saved = DEFAULT_SAVED.slice();
   document.getElementById("customer").value = S.customer;
-  document.getElementById("customer").addEventListener("input", function(e){ S.customer = e.target.value; saveSoon(); });
+  document.getElementById("customer").addEventListener("input", function(e){ S.customer = e.target.value; saveSoon(); onCustomerChanged(); });
   var sw = document.getElementById("friSwitch");
   if(!S.excludeFridays) sw.classList.remove("on");
   sw.addEventListener("click", function(){
@@ -1878,6 +1906,7 @@ function deleteCustSoft(id){
   document.getElementById("addPaid").addEventListener("click", addPaidFromInput);
   document.getElementById("oldDebt").addEventListener("input", function(e){
     S.oldDebt = num(fromAr(e.target.value));
+    debtAuto = false;
     saveSoon();
   });
   document.getElementById("paidInput").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); addPaidFromInput(); } });
