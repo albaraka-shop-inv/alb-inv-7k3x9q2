@@ -1,4 +1,4 @@
-var CACHE = "albaraka-v4";
+var CACHE = "albaraka-v5";
 var FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function(e){
