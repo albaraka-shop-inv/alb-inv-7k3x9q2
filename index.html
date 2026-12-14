@@ -157,6 +157,14 @@ input:focus,select:focus{outline:none;border-color:#12224A;background:#fff;box-s
 .paylog span{display:inline-block;background:#eaf5ee;border:1px solid #c6e3d1;color:#1B7A3E;border-radius:999px;padding:3px 9px;margin:2px 3px 0 0;font-weight:700}
 .hacts{display:flex;gap:6px;margin-top:8px}
 .hacts button{flex:1;border:1px solid #dbe2ee;background:#f4f7fc;color:#12224A;border-radius:9px;padding:9px 4px;font-size:12.5px;font-weight:700;min-height:38px}
+.trow{display:flex;align-items:center;gap:10px;border:1px solid #e3e8f1;border-radius:13px;padding:10px;margin-top:9px;background:#fcfdff}
+.tinfo{flex:1;min-width:0}
+.tinfo b{display:block;font-size:14px;color:#12224A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tinfo small{display:block;font-size:11.5px;color:#8791a5;margin-top:2px}
+.tacts{display:flex;flex-direction:column;gap:5px;flex:0 0 96px}
+.tacts button{border-radius:9px;padding:7px 4px;font-size:11.5px;font-weight:700;min-height:34px;border:1px solid #dbe2ee;background:#f4f7fc;color:#12224A}
+.tacts .tkill{border-color:#f0c9c9;background:#fdf2f2;color:#C62828}
+.tacts .tkill.armed{background:#C62828;color:#fff;border-color:#C62828}
 .sect{border-top:1px solid #eef1f7;margin-top:14px;padding-top:12px}
 .sect h3{margin:0 0 8px;font-size:14.5px;color:#12224A}
 .hidden{display:none!important}
@@ -283,6 +291,11 @@ footer.note{text-align:center;color:#8791a5;font-size:12px;padding:6px 0 10px}
     <h2>السجل</h2>
     <div id="histList"></div>
   </div>
+  <div class="card hidden" id="trashCardBill">
+    <h2>سلة المحذوفات</h2>
+    <div class="hint" style="margin-top:0">الفواتير الممسوحة بتقعد هنا ٣٠ يوم، وتقدر ترجّعها في أي وقت.</div>
+    <div id="trashBillList"></div>
+  </div>
   <div class="hint" style="text-align:center">كل فاتورة بتعملها بتتحفظ هنا على الجهاز. دوس على أي فاتورة تفتحها تاني.</div>
 </div>
 
@@ -292,6 +305,11 @@ footer.note{text-align:center;color:#8791a5;font-size:12px;padding:6px 0 10px}
     <input type="text" id="custSearch" placeholder="دور بالاسم أو التليفون" autocomplete="off" style="margin-bottom:10px">
     <div id="custList"></div>
     <button class="btn line" id="addCust" type="button" style="margin-top:6px">+ عميل جديد</button>
+  </div>
+  <div class="card hidden" id="trashCardCust">
+    <h2>سلة المحذوفات</h2>
+    <div class="hint" style="margin-top:0">العملاء المحذوفين بيقعدوا هنا ٣٠ يوم، وتقدر ترجّعهم في أي وقت.</div>
+    <div id="trashCustList"></div>
   </div>
   <div class="card hidden" id="custEditor">
     <h2>بيانات العميل</h2>
@@ -306,6 +324,7 @@ footer.note{text-align:center;color:#8791a5;font-size:12px;padding:6px 0 10px}
     <div class="row" style="margin-top:12px">
       <button class="btn navy" id="ceSave" type="button">حفظ</button>
       <button class="btn ghost" id="ceCancel" type="button">إلغاء</button>
+      <button class="btn ghost" id="ceDelete" type="button" style="display:none;color:#C62828;border-color:#f0c9c9;background:#fdf2f2">حذف العميل</button>
     </div>
     <div class="hint" id="ceHint"></div>
   </div>
@@ -539,7 +558,7 @@ var DEFAULT_SAVED = [
   {name:"صاروخ صغير", price:""},
   {name:"مكنة صنفرة", price:""}
 ];
-var S = { customer:"", customerId:"", items:[], paid:[], excludeFridays:true, saved:[], history:[], customers:[], oldDebt:0 };
+var S = { customer:"", customerId:"", items:[], paid:[], excludeFridays:true, saved:[], history:[], customers:[], trash:[], oldDebt:0 };
 var lastCalc = null;
 var editingId = null;
 
@@ -1181,11 +1200,13 @@ function renderHistory(){
     bPay.addEventListener("click", function(){ paybox.classList.toggle("hidden"); });
     bOpen.addEventListener("click", function(){ reopenBill(h.id); });
     bDel.addEventListener("click", function(){
+      trashAdd("bill", h);
       S.history = S.history.filter(function(x){ return x.id !== h.id; });
-      renderHistory(); storeSave(); syncReminders(); toast("اتمسحت من السجل");
+      renderHistory(); renderTrash(); storeSave(); syncReminders(); toast("اتنقلت لسلة المحذوفات");
     });
     box.appendChild(row);
   });
+  renderTrash();
 }
 function setEditMode(rec){
   var b = document.getElementById("editBanner");
@@ -1340,6 +1361,7 @@ function renderCust(){
   });
   if(!list.length){
     box.innerHTML = '<div class="empty">' + (S.customers.length ? "مفيش عميل بالاسم ده." : "مفيش عملاء لسه. ضيف عميل أو اعمل فاتورة باسمه.") + '</div>';
+    renderTrash();
     return;
   }
   list.forEach(function(c){
@@ -1353,6 +1375,7 @@ function renderCust(){
     row.addEventListener("click", function(){ openCustEditor(c.id); });
     box.appendChild(row);
   });
+  renderTrash();
 }
 var editingCust = null;
 var editingNew = false;
@@ -1368,6 +1391,8 @@ function openCustEditor(id){
   var ph = document.getElementById("cePhoto");
   ph.innerHTML = c && c.photo ? '<img src="' + photoSrc(c.photo) + '" style="width:100%;height:100%;object-fit:cover" alt="">' : (c ? initials(c.name) : "؟");
   document.getElementById("ceHint").textContent = "";
+  var delBtn = document.getElementById("ceDelete");
+  if(delBtn) delBtn.style.display = (c ? "block" : "none");
   document.getElementById("custEditor").scrollIntoView({behavior:"smooth", block:"center"});
   if(c && c.photo){ document.getElementById("cePhoto").innerHTML = '<img src="' + photoSrc(c.photo) + '" style="width:100%;height:100%;object-fit:cover" alt="">'; }
 }
@@ -1538,7 +1563,8 @@ function backupJson(){
     exportedAt: new Date().toISOString(),
     customers: S.customers.map(custForBackup),
     saved: S.saved,
-    history: S.history
+    history: S.history,
+    trash: S.trash || []
   });
 }
 function backupFileName(){
@@ -1625,7 +1651,14 @@ function applyBackup(mode){
     S.customers = incomingCust;
     S.saved = (d.saved || []).slice();
     S.history = (d.history || []).slice();
+    S.trash = (d.trash || []).slice();
   } else {
+    (d.trash || []).forEach(function(t){
+      var hit = false;
+      S.trash = S.trash || [];
+      S.trash.forEach(function(x){ if(x.id === t.id) hit = true; });
+      if(!hit) S.trash.push(t);
+    });
     incomingCust.forEach(function(c){
       var found = custById(c.id) || findCustomer(c.name);
       if(!found) S.customers.push(c);
@@ -1703,6 +1736,114 @@ function startNewBill(){
   toast(archived ? "الحساب القديم اتحفظ في السجل — دي فاتورة جديدة" : "فاتورة جديدة");
 }
 
+/* ---------- trash (سلة المحذوفات) ---------- */
+var TRASH_DAYS = 30;
+function trashPurge(){
+  var cut = Date.now() - TRASH_DAYS * 86400000;
+  var before = (S.trash || []).length;
+  S.trash = (S.trash || []).filter(function(t){ return num(t.at) > cut; });
+  return before !== S.trash.length;
+}
+function trashAdd(kind, rec){
+  S.trash = S.trash || [];
+  S.trash.unshift({ id: "t" + Math.random().toString(36).slice(2,9), kind: kind, at: Date.now(), rec: rec });
+}
+function trashDaysLeft(t){
+  var end = num(t.at) + TRASH_DAYS * 86400000;
+  var d = Math.ceil((end - Date.now()) / 86400000);
+  return d > 0 ? d : 0;
+}
+function trashLabel(t){
+  var d = trashDaysLeft(t);
+  if(d <= 0) return "آخر يوم";
+  if(d === 1) return "باقي يوم واحد";
+  return "باقي " + fmtAr(d) + " يوم";
+}
+function trashWhen(t){
+  var dt = new Date(num(t.at));
+  return toAr(pad(dt.getDate()) + "/" + pad(dt.getMonth()+1) + "/" + dt.getFullYear());
+}
+function trashName(t){
+  if(t.kind === "cust") return String((t.rec && t.rec.name) || "عميل");
+  var r = t.rec || {};
+  var items = (r.items || []).length;
+  return String(r.customer || "فاتورة") + " · " + fmtAr(items) + " صنف · " + fmtAr(num(r.grand));
+}
+function renderTrash(){
+  S.trash = S.trash || [];
+  ["bill", "cust"].forEach(function(kind){
+    var card = document.getElementById(kind === "bill" ? "trashCardBill" : "trashCustCard");
+    if(!card) card = document.getElementById(kind === "bill" ? "trashCardBill" : "trashCardCust");
+    var box = document.getElementById(kind === "bill" ? "trashBillList" : "trashCustList");
+    if(!card || !box) return;
+    var list = S.trash.filter(function(t){ return t.kind === kind; });
+    if(!list.length){ card.classList.add("hidden"); box.innerHTML = ""; return; }
+    card.classList.remove("hidden");
+    box.innerHTML = "";
+    list.forEach(function(t){
+      var row = document.createElement("div");
+      row.className = "trow";
+      row.innerHTML = '<div class="tinfo"><b>' + esc(trashName(t)) + '</b>' +
+        '<small>اتمسحت ' + trashWhen(t) + ' · ' + trashLabel(t) + '</small></div>';
+      var acts = document.createElement("div");
+      acts.className = "tacts";
+      var bBack = document.createElement("button"); bBack.type = "button"; bBack.textContent = "استرجاع";
+      bBack.className = "tback";
+      var bKill = document.createElement("button"); bKill.type = "button"; bKill.textContent = "حذف نهائي";
+      bKill.className = "tkill";
+      var armed = false, timer = null;
+      bKill.addEventListener("click", function(){
+        if(!armed){
+          armed = true;
+          bKill.textContent = "متأكد؟ اضغط تاني";
+          bKill.classList.add("armed");
+          timer = setTimeout(function(){
+            armed = false;
+            bKill.textContent = "حذف نهائي";
+            bKill.classList.remove("armed");
+          }, 5000);
+          return;
+        }
+        clearTimeout(timer);
+        S.trash = S.trash.filter(function(x){ return x.id !== t.id; });
+        storeSave(); renderTrash(); toast("اتمسح خالص");
+      });
+      bBack.addEventListener("click", function(){ restoreTrash(t.id); });
+      acts.appendChild(bBack); acts.appendChild(bKill);
+      row.appendChild(acts);
+      box.appendChild(row);
+    });
+  });
+}
+function restoreTrash(id){
+  var t = null;
+  (S.trash || []).forEach(function(x){ if(x.id === id) t = x; });
+  if(!t) return;
+  if(t.kind === "cust"){
+    var exists = null;
+    S.customers.forEach(function(c){ if(c.id === (t.rec || {}).id) exists = c; });
+    if(!exists) S.customers.push(t.rec);
+  } else {
+    var dup = null;
+    S.history.forEach(function(h){ if(h.id === (t.rec || {}).id) dup = h; });
+    if(!dup) S.history.push(t.rec);
+    S.history.sort(function(a,b){ return (b.ts||0) - (a.ts||0); });
+  }
+  S.trash = S.trash.filter(function(x){ return x.id !== id; });
+  storeSave();
+  renderHistory(); renderCust(); renderTrash(); renderBillCustChips();
+  toast("رجعت تاني");
+}
+function deleteCustSoft(id){
+  var c = custById(id);
+  if(!c) return;
+  trashAdd("cust", c);
+  S.customers = S.customers.filter(function(x){ return x.id !== id; });
+  storeSave(); renderCust(); renderTrash(); renderBillCustChips();
+  closeCustEditor();
+  toast("العميل اتنقل لسلة المحذوفات");
+}
+
 /* ---------- init ---------- */
 (function init(){
   var saved = storeLoad();
@@ -1715,6 +1856,8 @@ function startNewBill(){
     S.saved = Array.isArray(saved.saved) ? saved.saved : [];
     S.history = Array.isArray(saved.history) ? saved.history : [];
     S.customers = Array.isArray(saved.customers) ? saved.customers : [];
+    S.trash = Array.isArray(saved.trash) ? saved.trash : [];
+    trashPurge();
     S.items = [];
   }
   if(!S.saved.length) S.saved = DEFAULT_SAVED.slice();
@@ -1748,6 +1891,9 @@ function startNewBill(){
   document.getElementById("ceSave").addEventListener("click", saveCust);
   document.getElementById("ceCancel").addEventListener("click", closeCustEditor);
   document.getElementById("cePick").addEventListener("click", pickPhoto);
+  document.getElementById("ceDelete").addEventListener("click", function(){
+    if(editingCust && !editingNew) deleteCustSoft(editingCust);
+  });
   document.getElementById("backupBtn").addEventListener("click", doExport);
   document.getElementById("restoreBtn").addEventListener("click", doImport);
   document.getElementById("backupBtn2").addEventListener("click", doExport);
